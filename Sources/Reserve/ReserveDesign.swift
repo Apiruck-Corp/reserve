@@ -247,14 +247,17 @@ final class ReserveLabel: NSTextField, ReserveClockUpdating {
   }
 
   /// Replaces the visible string. A label that was fitted to its text also
-  /// updates that width. Labels given a fixed width keep it.
-  func setDisplayedText(_ text: String, color: NSColor? = nil) {
+  /// updates that width. Labels given a fixed width keep it. A new `font`
+  /// replaces the one carried over from the previous string.
+  func setDisplayedText(_ text: String, color: NSColor? = nil, font: NSFont? = nil) {
     let textChanged = self.stringValue != text
     let colorChanged = color.map { !$0.isEqual(self.textColor) } ?? false
-    guard textChanged || colorChanged else { return }
     let previous = self.attributedStringValue
     var attributes = previous.length > 0 ? previous.attributes(at: 0, effectiveRange: nil) : [:]
-    if attributes[.font] == nil, let font = self.font { attributes[.font] = font }
+    let fontChanged = font.map { !$0.isEqual(attributes[.font] ?? self.font) } ?? false
+    guard textChanged || colorChanged || fontChanged else { return }
+    if let font { attributes[.font] = font; self.font = font }
+    else if attributes[.font] == nil, let font = self.font { attributes[.font] = font }
     if let color { attributes[.foregroundColor] = color; self.textColor = color }
     else if attributes[.foregroundColor] == nil, let color = self.textColor {
       attributes[.foregroundColor] = color

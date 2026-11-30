@@ -1443,8 +1443,7 @@ final class ProviderOverviewTile: NSView, ReserveClockUpdating {
       valueText = "Plan unavailable"
       valueColor = ReserveColor.muted
     }
-    self.valueLabel?.font = Self.valueFont(summary)
-    self.valueLabel?.setDisplayedText(valueText, color: valueColor)
+    self.valueLabel?.setDisplayedText(valueText, color: valueColor, font: Self.valueFont(summary))
     self.valueLabel?.toolTip = summary.leadingFact.map { "\($0.label): \($0.value)" }
     self.applyReset(summary: summary, now: now)
     let stateColor: NSColor = summary.setupAction == nil ? summary.paceState.color : ReserveColor.muted
@@ -2010,7 +2009,8 @@ final class ProviderDashboardCard: NSView, ReserveClockUpdating {
         color: summary.paceState == .stale ? ReserveColor.muted : ReserveColor.text
       ).fitted()
       value.toolTip = "\(fact.label): \(fact.value)"
-      value.setAccessibilityLabel("\(fact.label) \(fact.value)")
+      value.setAccessibilityLabel(
+        "\(fact.label) \(fact.value)" + (summary.paceState == .stale ? ", last known" : ""))
       trailing = value
     } else if let usage = summary.localUsage, usage.origin == .providerAccount {
       let today = DashboardFormat.tokens(usage.todayTokens)

@@ -433,6 +433,16 @@ enum ConnectionFlowSelfTest {
       details: [UsageDetail("Status", "Workspace usage limit reached")])
     expect(AllowanceBuilder.summary(for: blocked).leadingFactHeadline == "Workspace usage limit reached",
       "a blocked Business seat's tile repeated the Status label")
+    // A tile that moves between a plan fact and a percentage changes its face in place.
+    let digits = ReserveFont.digits(ReserveType.summaryValue, .semibold)
+    let words = ReserveFont.sans(ReserveType.cardValue, .semibold)
+    let tileValue = ReserveLabel("Plan unavailable", font: digits, color: ReserveColor.muted)
+    tileValue.setDisplayedText("Credits: 120 left", color: ReserveColor.text, font: words)
+    let wordsFont = tileValue.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+    tileValue.setDisplayedText("Plan unavailable", color: ReserveColor.muted, font: digits)
+    let digitsFont = tileValue.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+    expect(wordsFont == words && digitsFont == digits,
+      "a tile kept its old face after switching between a plan fact and other text")
 
     // Exercise the real login process, browser handoff, queued verification,
     // and cancellation with a local script and fake provider responses.
