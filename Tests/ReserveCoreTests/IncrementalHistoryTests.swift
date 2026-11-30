@@ -407,12 +407,14 @@ struct IncrementalHistoryTests {
     let scanner = fixture.scanner(watchChanges: true)
     await scanner.testingSimulateWatch()
     _ = try await scanner.scan(periodDays: 30, now: now, providers: [.openAI])
+    // A day inside the 90-day window whatever the date the test runs on.
+    let day = try #require(CachedUsageHistory.dayKey(daysBefore: 10, from: now, calendar: .current))
     let legacy = """
-    {"records":{"fixture":{"days":{"2026-09-01":{"cacheWrite":0,"cached":0,"costUSD":1.25,"estimated":false,"input":4,"output":1}},"modifiedAt":0,"offset":0,"provider":"openAI","recentOrder":[],"recentRows":{},"size":0}},"updatedAt":0,"version":1}
+    {"records":{"fixture":{"days":{"\(day)":{"cacheWrite":0,"cached":0,"costUSD":1.25,"estimated":false,"input":4,"output":1}},"modifiedAt":0,"offset":0,"provider":"openAI","recentOrder":[],"recentRows":{},"size":0}},"updatedAt":0,"version":1}
     """
     try Data(legacy.utf8).write(to: fixture.cache)
     let history = await scanner.cachedHistory(periodDays: 90, now: now, providers: [.openAI])
-    #expect(history[.openAI]?.days.contains { $0.day == "2026-09-01" && $0.tokens == 5 } == true)
+    #expect(history[.openAI]?.days.contains { $0.day == day && $0.tokens == 5 } == true)
     #expect(history[.openAI]?.days.contains { $0.tokens == 13 } == false)
     try Data("not-json".utf8).write(to: fixture.cache)
     let broken = await scanner.cachedHistory(periodDays: 90, now: now, providers: [.openAI])
