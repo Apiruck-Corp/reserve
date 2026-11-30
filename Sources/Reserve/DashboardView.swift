@@ -1325,7 +1325,7 @@ final class ProviderOverviewTile: NSView, ReserveClockUpdating {
       valueColor = summary.paceState == .stale ? ReserveColor.muted : ReserveColor.text
     } else if let headline = summary.leadingFactHeadline {
       valueText = headline
-      valueColor = ReserveColor.text
+      valueColor = summary.paceState == .stale ? ReserveColor.muted : ReserveColor.text
     } else if let usage = summary.localUsage, usage.origin == .providerAccount {
       valueText = "\(DashboardFormat.tokens(usage.todayTokens)) today"
       valueColor = ReserveColor.text
@@ -1334,8 +1334,9 @@ final class ProviderOverviewTile: NSView, ReserveClockUpdating {
       valueColor = ReserveColor.muted
     }
     let value = ReserveLabel(
-      valueText, font: ReserveFont.digits(ReserveType.summaryValue, .semibold), color: valueColor
+      valueText, font: Self.valueFont(summary), color: valueColor
     ).flexible()
+    value.toolTip = summary.leadingFact.map { "\($0.label): \($0.value)" }
     value.identifier = NSUserInterfaceItemIdentifier("tile-value-\(summary.provider.rawValue)")
     self.valueLabel = value
 
@@ -1402,6 +1403,14 @@ final class ProviderOverviewTile: NSView, ReserveClockUpdating {
 
   required init?(coder: NSCoder) { nil }
 
+  /// A plan fact is words, not a percentage: it takes a body-sized face so
+  /// "Spend cap: 12 of 50 used" fits the tile.
+  private static func valueFont(_ summary: ProviderSummary) -> NSFont {
+    summary.primary == nil && summary.leadingFact != nil
+      ? ReserveFont.sans(ReserveType.cardValue, .semibold)
+      : ReserveFont.digits(ReserveType.summaryValue, .semibold)
+  }
+
   /// Returns false when the tile would have to gain or lose its meter.
   func apply(
     summary: ProviderSummary, now: Date, isSelected: Bool, isPinnedForMenuBar: Bool
@@ -1426,7 +1435,7 @@ final class ProviderOverviewTile: NSView, ReserveClockUpdating {
         isStale: summary.paceState == .stale)
     } else if let headline = summary.leadingFactHeadline {
       valueText = headline
-      valueColor = ReserveColor.text
+      valueColor = summary.paceState == .stale ? ReserveColor.muted : ReserveColor.text
     } else if let usage = summary.localUsage, usage.origin == .providerAccount {
       valueText = "\(DashboardFormat.tokens(usage.todayTokens)) today"
       valueColor = ReserveColor.text
@@ -1434,7 +1443,9 @@ final class ProviderOverviewTile: NSView, ReserveClockUpdating {
       valueText = "Plan unavailable"
       valueColor = ReserveColor.muted
     }
+    self.valueLabel?.font = Self.valueFont(summary)
     self.valueLabel?.setDisplayedText(valueText, color: valueColor)
+    self.valueLabel?.toolTip = summary.leadingFact.map { "\($0.label): \($0.value)" }
     self.applyReset(summary: summary, now: now)
     let stateColor: NSColor = summary.setupAction == nil ? summary.paceState.color : ReserveColor.muted
     let stateText = summary.setupAction == nil ? summary.paceState.label : "Setup needed"
@@ -1774,7 +1785,7 @@ final class ProviderDashboardCard: NSView, ReserveClockUpdating {
     parts.append(secondaryStructure)
     parts.append(summary.details.map(\.label).joined(separator: ","))
     // The row's trailing text is built once; a new credit or spend figure rebuilds it.
-    parts.append(summary.leadingFactHeadline ?? "-")
+    parts.append(summary.leadingFact.map { "\($0.label)=\($0.value)" } ?? "-")
     if let primary = summary.primary {
       let forecast = DashboardFormat.showsForecast(
         primary, paceState: summary.paceState,
@@ -1887,7 +1898,15 @@ final class ProviderDashboardCard: NSView, ReserveClockUpdating {
   static func spokenState(summary: ProviderSummary, now: Date) -> String {
     guard let primary = summary.primary else {
       if let fact = summary.leadingFact {
-        return "\(fact.label) \(fact.value), plan percentage unavailable"
+        var parts = ["\(fact.label) \(fact.value)", "no time-based limits reported"]
+        if summary.paceState == .stale {
+          parts.append("last known")
+          if let updated = summary.lastUpdated { parts.append(DashboardFormat.updated(updated, now: now)) }
+        }
+        if summary.serviceIsExceptional, let service = summary.serviceStatus {
+          parts.append("\(summary.provider.displayName) is reporting \(service.health.displayName)")
+        }
+        return parts.joined(separator: ", ")
       }
       if let usage = summary.localUsage, usage.origin == .providerAccount {
         let today = DashboardFormat.tokens(usage.todayTokens)
@@ -1987,7 +2006,8 @@ final class ProviderDashboardCard: NSView, ReserveClockUpdating {
       trailing = remaining
     } else if let headline = summary.leadingFactHeadline, let fact = summary.leadingFact {
       let value = ReserveLabel(
-        headline, font: ReserveFont.sans(ReserveType.body, .semibold), color: ReserveColor.text
+        headline, font: ReserveFont.sans(ReserveType.body, .semibold),
+        color: summary.paceState == .stale ? ReserveColor.muted : ReserveColor.text
       ).fitted()
       value.toolTip = "\(fact.label): \(fact.value)"
       value.setAccessibilityLabel("\(fact.label) \(fact.value)")
@@ -2034,6 +2054,9 @@ final class ProviderDashboardCard: NSView, ReserveClockUpdating {
       message = "Plan limits unavailable · local activity available"
     } else if let usage = summary.localUsage, usage.origin == .providerAccount {
       message = "\(DashboardFormat.tokens(usage.cycleTokens)) this billing cycle · percentage unavailable"
+    } else if summary.leadingFact != nil {
+      // Credits and spend caps are read in full in the details below.
+      message = summary.error ?? "No time-based limits reported · percentage unavailable"
     } else {
       message = summary.error ?? "Sign in to read plan limits"
     }

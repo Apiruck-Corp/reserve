@@ -418,6 +418,21 @@ enum ConnectionFlowSelfTest {
     let businessSummary = AllowanceBuilder.summary(for: businessUsage)
     expect(businessSummary.primary == nil && businessSummary.leadingFactHeadline == "Credits: 120 left",
       "a Business seat without windows did not lead with its reported credits")
+    let spoken = ProviderDashboardCard.spokenState(summary: businessSummary, now: Date())
+    expect(spoken.hasPrefix("Credits 120 left") && !spoken.contains("last known"),
+      "VoiceOver did not read a fresh Business seat's credits")
+    var failedRefresh = businessUsage
+    failedRefresh.error = "OpenAI did not respond."
+    let failedSummary = AllowanceBuilder.summary(for: failedRefresh)
+    expect(failedSummary.paceState == .stale
+      && ProviderDashboardCard.spokenState(summary: failedSummary, now: Date()).contains("last known"),
+      "a Business seat's kept credits after a failed refresh were read as current")
+    var blocked = businessUsage
+    blocked.snapshot = UsageSnapshot(
+      provider: .openAI, planName: "Business", windows: [], source: "blocked fixture",
+      details: [UsageDetail("Status", "Workspace usage limit reached")])
+    expect(AllowanceBuilder.summary(for: blocked).leadingFactHeadline == "Workspace usage limit reached",
+      "a blocked Business seat's tile repeated the Status label")
 
     // Exercise the real login process, browser handoff, queued verification,
     // and cancellation with a local script and fake provider responses.
