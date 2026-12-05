@@ -100,8 +100,11 @@ public enum CursorLoginLink {
     guard let components = URLComponents(string: text),
       components.scheme?.lowercased() == "https",
       let host = components.host?.lowercased(), trustedHosts.contains(host),
+      components.user == nil, components.password == nil, components.port == nil,
       components.path == Self.loginPath,
-      let items = components.queryItems
+      let items = components.queryItems,
+      // A parameter cut off at its `=` is a fragment, not a link.
+      items.allSatisfy({ $0.value?.isEmpty == false })
     else { return nil }
     func value(_ name: String) -> String? {
       let matches = items.filter { $0.name == name }

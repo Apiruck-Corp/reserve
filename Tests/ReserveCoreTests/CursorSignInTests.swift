@@ -91,6 +91,7 @@ struct CursorSignInTests {
       "https://cursor.com/loginDeepControl?challenge=\(challenge)&uuid=\(uuid.prefix(20))\n",
       "https://cursor.com/loginDeepControl?challenge=\(challenge)\n",
       "https://cursor.com/loginDeep\n",
+      "https://cursor.com/loginDeepControl?challenge=\(challenge)&uuid=\(uuid)&mode=login&redirectTarget=\n",
     ]
     for output in truncated {
       #expect(CursorLoginLink.url(in: output, trustedHosts: hosts) == nil, "\(output)")
@@ -104,9 +105,11 @@ struct CursorSignInTests {
         CursorLoginLink.url(in: "https://\(host)/loginDeepControl\(query)", trustedHosts: hosts)
           == nil, "\(host)")
     }
-    #expect(
-      CursorLoginLink.url(in: "http://cursor.com/loginDeepControl\(query)", trustedHosts: hosts)
-        == nil)
+    for prefix in ["http://cursor.com", "https://cursor.com:8443"] {
+      #expect(
+        CursorLoginLink.url(in: "\(prefix)/loginDeepControl\(query)", trustedHosts: hosts) == nil,
+        "\(prefix)")
+    }
   }
 
   @Test func terminalColoursAndHyperlinksAreIgnored() throws {

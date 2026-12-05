@@ -197,6 +197,7 @@ final class UsageStore {
   private var loginOutputGates: [ProviderID: BoundedOutputGate] = [:]
   private var loginGenerations: [ProviderID: Int] = [:]
   private var openedLoginURLs: Set<ProviderID> = []
+  private var cursorLinkSettleTask: Task<Void, Never>?
   private var loginURLs: [ProviderID: URL] = [:]
   private var failedBrowserOpens: Set<ProviderID> = []
   private var loginCompletions: [ProviderID: () -> Void] = [:]
@@ -2912,6 +2913,15 @@ final class UsageStore {
     if let pending = self.loginOutputGates[provider]?.drain(), !pending.isEmpty {
       self.consumeLoginOutput(pending, for: provider)
     }
+    if provider == .cursor {
+      // The helper is done writing: a link still settling is complete now.
+      self.cursorLinkSettleTask?.cancel()
+      if let buffer = self.loginOutputBuffers[provider],
+        let output = String(data: buffer, encoding: .utf8)
+      {
+        self.openLoginURL(in: output, for: provider)
+      }
+    }
     self.loginGenerations[provider] = generation + 1
     let completion = self.loginCompletions.removeValue(forKey: provider)
     if status != 0, let buffer = self.loginOutputBuffers[provider],
@@ -3046,6 +3056,30 @@ final class UsageStore {
 
   /// Opens the first trusted sign-in URL in the helper's output, once.
   private func openLoginURLIfFound(in output: String, for provider: ProviderID) {
+    guard !self.openedLoginURLs.contains(provider),
+      Self.authorizationURL(in: output, for: provider) != nil
+    else { return }
+    if provider == .cursor {
+      // A pipe can hand over Cursor's wrapped link one line at a time, and a
+      // read that stops after a whole line looks like a finished link. Open
+      // it only once the output has been quiet for a moment, from the latest
+      // output, so the rest of the link is in.
+      self.cursorLinkSettleTask?.cancel()
+      let generation = self.loginGenerations[provider]
+      self.cursorLinkSettleTask = Task { [weak self] in
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled, let self, self.loginGenerations[provider] == generation,
+          let buffer = self.loginOutputBuffers[provider],
+          let latest = String(data: buffer, encoding: .utf8)
+        else { return }
+        self.openLoginURL(in: latest, for: provider)
+      }
+      return
+    }
+    self.openLoginURL(in: output, for: provider)
+  }
+
+  private func openLoginURL(in output: String, for provider: ProviderID) {
     guard !self.openedLoginURLs.contains(provider),
       let url = Self.authorizationURL(in: output, for: provider)
     else { return }
