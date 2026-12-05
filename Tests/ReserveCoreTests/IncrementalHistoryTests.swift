@@ -402,17 +402,22 @@ struct IncrementalHistoryTests {
   @Test func externalReplacementAndCorruptionInvalidateTheResidentIndex() async throws {
     let fixture = try HistoryBench()
     defer { fixture.remove() }
-    let now = Date()
+    // Pinned so the fixture's 2026-09-01 day stays inside the 90-day window.
+    let calendar = Calendar(identifier: .gregorian)
+    let now = try #require(
+      calendar.date(from: DateComponents(year: 2026, month: 9, day: 22, hour: 12)))
     try fixture.writeCodex("one.jsonl", input: 11, output: 2, at: now)
     let scanner = fixture.scanner(watchChanges: true)
     await scanner.testingSimulateWatch()
     _ = try await scanner.scan(periodDays: 30, now: now, providers: [.openAI])
+    // A day inside the 90-day window whatever the date the test runs on.
+    let day = try #require(CachedUsageHistory.dayKey(daysBefore: 10, from: now, calendar: .current))
     let legacy = """
-    {"records":{"fixture":{"days":{"2026-09-01":{"cacheWrite":0,"cached":0,"costUSD":1.25,"estimated":false,"input":4,"output":1}},"modifiedAt":0,"offset":0,"provider":"openAI","recentOrder":[],"recentRows":{},"size":0}},"updatedAt":0,"version":1}
+    {"records":{"fixture":{"days":{"\(day)":{"cacheWrite":0,"cached":0,"costUSD":1.25,"estimated":false,"input":4,"output":1}},"modifiedAt":0,"offset":0,"provider":"openAI","recentOrder":[],"recentRows":{},"size":0}},"updatedAt":0,"version":1}
     """
     try Data(legacy.utf8).write(to: fixture.cache)
     let history = await scanner.cachedHistory(periodDays: 90, now: now, providers: [.openAI])
-    #expect(history[.openAI]?.days.contains { $0.day == "2026-09-01" && $0.tokens == 5 } == true)
+    #expect(history[.openAI]?.days.contains { $0.day == day && $0.tokens == 5 } == true)
     #expect(history[.openAI]?.days.contains { $0.tokens == 13 } == false)
     try Data("not-json".utf8).write(to: fixture.cache)
     let broken = await scanner.cachedHistory(periodDays: 90, now: now, providers: [.openAI])

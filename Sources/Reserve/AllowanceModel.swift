@@ -128,6 +128,21 @@ struct ProviderSummary {
   var hasUnattributedClaudeHistory = false
 
   var primary: Allowance? { self.allowances.first { $0.isPrimary } ?? self.allowances.first }
+  /// With no limit to measure, the first plan fact the provider reported
+  /// (credits, a spend cap) leads the card instead of "Plan unavailable".
+  /// It is shown as reported, never turned into a percentage.
+  /// Account-reported token usage keeps leading where a provider has it.
+  var leadingFact: UsageDetail? {
+    guard self.allowances.isEmpty, self.localUsage?.origin != .providerAccount else { return nil }
+    return self.details.first { !$0.isPersonal }
+  }
+  /// The leading fact short enough for a tile: "Spend cap: 12 of 50 used".
+  /// A status ("Workspace usage limit reached") speaks for itself.
+  var leadingFactHeadline: String? {
+    guard let fact = self.leadingFact else { return nil }
+    let first = fact.value.components(separatedBy: " · ").first ?? fact.value
+    return fact.label == "Status" ? first : "\(fact.label): \(first)"
+  }
   var secondary: [Allowance] { self.allowances.filter { !$0.isPrimary } }
 
   func at(_ now: Date) -> ProviderSummary {
@@ -279,7 +294,8 @@ enum AllowanceBuilder {
       allowances: allowances,
       paceState: allowances.first(where: { $0.isPrimary })?.paceState
         ?? allowances.first?.paceState
-        ?? (isStale ? .stale : .unknown),
+        // A failed refresh that kept the last reading is as old as a stale one.
+        ?? (isStale || (state.error != nil && state.snapshot != nil) ? .stale : .unknown),
       serviceStatus: state.serviceStatus,
       isConnecting: state.isConnecting,
       isRefreshing: state.isRefreshing,
