@@ -404,6 +404,45 @@ enum ConnectionFlowSelfTest {
     emptyUsage.snapshot = UsageSnapshot(provider: .openAI, windows: [], source: "empty fixture")
     expect(ProviderSetupCoordinator.phase(after: emptyUsage) == .unavailable,
       "a fresh response without usable usage was shown as connected")
+    emptyUsage.snapshot = UsageSnapshot(
+      provider: .openAI, windows: [], source: "identity only",
+      details: [UsageDetail("Account", "a@example.com", isPersonal: true)])
+    expect(ProviderSetupCoordinator.phase(after: emptyUsage) == .unavailable,
+      "a response naming only the signed-in account was shown as connected")
+    var businessUsage = ProviderViewState(provider: .openAI)
+    businessUsage.snapshot = UsageSnapshot(
+      provider: .openAI, planName: "Business", windows: [], source: "business fixture",
+      details: [UsageDetail("Credits", "120 left"), UsageDetail("Spend cap", "12 of 50 used · 76% left")])
+    expect(ProviderSetupCoordinator.phase(after: businessUsage) == .connected,
+      "a Business seat with credits and a spend cap but no windows was shown as unavailable")
+    let businessSummary = AllowanceBuilder.summary(for: businessUsage)
+    expect(businessSummary.primary == nil && businessSummary.leadingFactHeadline == "Credits: 120 left",
+      "a Business seat without windows did not lead with its reported credits")
+    let spoken = ProviderDashboardCard.spokenState(summary: businessSummary, now: Date())
+    expect(spoken.hasPrefix("Credits 120 left") && !spoken.contains("last known"),
+      "VoiceOver did not read a fresh Business seat's credits")
+    var failedRefresh = businessUsage
+    failedRefresh.error = "OpenAI did not respond."
+    let failedSummary = AllowanceBuilder.summary(for: failedRefresh)
+    expect(failedSummary.paceState == .stale
+      && ProviderDashboardCard.spokenState(summary: failedSummary, now: Date()).contains("last known"),
+      "a Business seat's kept credits after a failed refresh were read as current")
+    var blocked = businessUsage
+    blocked.snapshot = UsageSnapshot(
+      provider: .openAI, planName: "Business", windows: [], source: "blocked fixture",
+      details: [UsageDetail("Status", "Workspace usage limit reached")])
+    expect(AllowanceBuilder.summary(for: blocked).leadingFactHeadline == "Workspace usage limit reached",
+      "a blocked Business seat's tile repeated the Status label")
+    // A tile that moves between a plan fact and a percentage changes its face in place.
+    let digits = ReserveFont.digits(ReserveType.summaryValue, .semibold)
+    let words = ReserveFont.sans(ReserveType.cardValue, .semibold)
+    let tileValue = ReserveLabel("Plan unavailable", font: digits, color: ReserveColor.muted)
+    tileValue.setDisplayedText("Credits: 120 left", color: ReserveColor.text, font: words)
+    let wordsFont = tileValue.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+    tileValue.setDisplayedText("Plan unavailable", color: ReserveColor.muted, font: digits)
+    let digitsFont = tileValue.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+    expect(wordsFont == words && digitsFont == digits,
+      "a tile kept its old face after switching between a plan fact and other text")
 
     // Exercise the real login process, browser handoff, queued verification,
     // and cancellation with a local script and fake provider responses.
