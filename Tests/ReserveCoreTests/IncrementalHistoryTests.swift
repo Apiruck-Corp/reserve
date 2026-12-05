@@ -402,7 +402,10 @@ struct IncrementalHistoryTests {
   @Test func externalReplacementAndCorruptionInvalidateTheResidentIndex() async throws {
     let fixture = try HistoryBench()
     defer { fixture.remove() }
-    let now = Date()
+    // Pinned so the fixture's 2026-09-01 day stays inside the 90-day window.
+    let calendar = Calendar(identifier: .gregorian)
+    let now = try #require(
+      calendar.date(from: DateComponents(year: 2026, month: 9, day: 22, hour: 12)))
     try fixture.writeCodex("one.jsonl", input: 11, output: 2, at: now)
     let scanner = fixture.scanner(watchChanges: true)
     await scanner.testingSimulateWatch()
